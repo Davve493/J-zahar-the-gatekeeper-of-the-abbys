@@ -1,0 +1,48 @@
+name: Build mod jar
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Download official Forge MDK 1.20.1
+        run: |
+          curl -fL -o "$RUNNER_TEMP/mdk.zip" https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.3.0/forge-1.20.1-47.3.0-mdk.zip
+          mkdir mdk
+          unzip -q "$RUNNER_TEMP/mdk.zip" -d mdk
+
+      - name: Unzip uploaded mod sources and merge into MDK
+        run: |
+          mkdir unpacked
+          for z in *.zip; do unzip -q -o "$z" -d unpacked || true; done
+          JAVA_DIR=$(find unpacked -type d -path '*/src/main/java' | head -1)
+          RES_DIR=$(dirname "$JAVA_DIR")/resources
+          rm -rf mdk/src/main/java/com mdk/src/main/resources/* mdk/src/main/templates
+          mkdir -p mdk/src/main/java mdk/src/main/resources
+          cp -r "$JAVA_DIR"/* mdk/src/main/java/
+          cp -r "$RES_DIR"/* mdk/src/main/resources/
+          sed -i 's/^mod_id=.*/mod_id=abyssalport/' mdk/gradle.properties
+          sed -i 's/^mod_group_id=.*/mod_group_id=com.abyssalport/' mdk/gradle.properties
+
+      - name: Build
+        working-directory: mdk
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Upload the finished jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: jzahar-mod-jar
+          path: mdk/build/libs/*.jar
